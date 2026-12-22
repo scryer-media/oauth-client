@@ -4,6 +4,9 @@
 //! OpenID Connect provider (discovery, keys, ID token and logout token
 //! checks, UserInfo, the groups claim).
 //!
+//! Two more parts are behind cargo features: `passkey` (WebAuthn registration
+//! and sign-in) and `otp` (time-based one-time codes and recovery codes).
+//!
 //! The crate returns verified facts. It decides nothing about sessions or who
 //! may sign in, keeps no sign-in state, reads no clock, and opens no
 //! connection: every request goes through the caller's `HttpTransport`.
@@ -17,6 +20,10 @@ pub mod error;
 pub mod http;
 pub mod linking;
 pub mod oidc;
+#[cfg(feature = "otp")]
+pub mod otp;
+#[cfg(feature = "passkey")]
+pub mod passkey;
 pub mod pkce;
 pub mod secret;
 

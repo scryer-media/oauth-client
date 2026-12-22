@@ -1,5 +1,10 @@
-# oauth-client
-OAuth 2 and OpenID Connect client library: PKCE, the authorization code flow, app linking and ID token checks.
+# scryer-media-auth
+Sign-in library: OpenID Connect, OAuth 2, passkeys and one-time codes.
+
+- OpenID Connect: `scryer_media_auth::oidc`
+- OAuth 2: `scryer_media_auth::client`, `linking` and `pkce`
+- Passkeys: `scryer_media_auth::passkey`, with the `passkey` feature
+- One-time codes: `scryer_media_auth::otp`, with the `otp` feature
 
 The crate opens no connection, reads no clock and stores nothing. The caller supplies:
 
@@ -11,7 +16,7 @@ Every refusal is an `Error` with a stable `Reason` code. Secrets, tokens and cod
 
 ## Linking to another app
 
-`oauth_client::linking` is for a public client: it reads the server's metadata (RFC 8414), registers itself (RFC 7591), exchanges the code with PKCE S256, refreshes and revokes (RFC 7009). The issuer may use `http` or `https`, and every endpoint must be on the issuer's scheme, host and port. The metadata is read from the RFC 8414 address; when that answers 404 and the issuer has a path, from `{issuer}/.well-known/oauth-authorization-server`.
+`scryer_media_auth::linking` is for a public client: it reads the server's metadata (RFC 8414), registers itself (RFC 7591), exchanges the code with PKCE S256, refreshes and revokes (RFC 7009). The issuer may use `http` or `https`, and every endpoint must be on the issuer's scheme, host and port. The metadata is read from the RFC 8414 address; when that answers 404 and the issuer has a path, from `{issuer}/.well-known/oauth-authorization-server`.
 
 ```rust,ignore
 let server = linking::fetch_server_metadata(&http, "https://app.example.com").await?;
@@ -29,7 +34,7 @@ let tokens = linking::exchange_code(&http, &server, &client, &code, &code_verifi
 
 ## Sign-in with OpenID Connect
 
-`oauth_client::oidc` signs a person in at one provider. It reads discovery and the key set, checks the ID token, asks UserInfo when the ID token lacks something the caller needs, reads a groups claim, checks back-channel logout tokens and builds the logout address.
+`scryer_media_auth::oidc` signs a person in at one provider. It reads discovery and the key set, checks the ID token, asks UserInfo when the ID token lacks something the caller needs, reads a groups claim, checks back-channel logout tokens and builds the logout address.
 
 ```rust,ignore
 let provider = OidcProvider::new(settings)?;

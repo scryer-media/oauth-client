@@ -4,14 +4,14 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use oauth_client::client::{self, ClientConfig, TOKEN_RESPONSE_LIMIT, TokenResponse};
-use oauth_client::error::{DiscoveryFeature, DiscoveryField, RegistrationErrorCode};
-use oauth_client::linking::{
+use scryer_media_auth::client::{self, ClientConfig, TOKEN_RESPONSE_LIMIT, TokenResponse};
+use scryer_media_auth::error::{DiscoveryFeature, DiscoveryField, RegistrationErrorCode};
+use scryer_media_auth::linking::{
     self, REGISTRATION_LIMIT, REVOCATION_LIMIT, RegisteredClient, RegistrationRequest,
     SERVER_METADATA_LIMIT, ServerMetadata,
 };
-use oauth_client::pkce;
-use oauth_client::{
+use scryer_media_auth::pkce;
+use scryer_media_auth::{
     Endpoint, Error, HttpRequest, HttpResponse, HttpTransport, ProviderErrorCode, RandomSource,
     RandomUnavailable, RequestBody, Secret, TransportError,
 };

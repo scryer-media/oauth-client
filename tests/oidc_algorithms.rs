@@ -2,13 +2,13 @@
 
 mod support;
 
+use aws_lc_rs::digest;
 use aws_lc_rs::encoding::AsDer as _;
-use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{self, EcdsaKeyPair, Ed25519KeyPair, KeyPair as _};
 use base64::Engine as _;
-use oauth_client::Error;
-use oauth_client::Secret;
-use oauth_client::oidc::token::{IdTokenClaims, IdTokenExpectations};
+use scryer_media_auth::Error;
+use scryer_media_auth::Secret;
+use scryer_media_auth::oidc::token::{IdTokenClaims, IdTokenExpectations};
 use serde_json::{Value, json};
 use support::*;
 
@@ -61,10 +61,9 @@ fn rsa_jwk(pair: &aws_lc_rs::rsa::KeyPair, kid: &str, alg: Option<&str>) -> Valu
 fn pss_token(pair: &aws_lc_rs::rsa::KeyPair, kid: &str, claims: &Value) -> String {
     jws(&json!({"alg": "PS256", "kid": kid}), claims, |input| {
         let mut signature = vec![0; pair.public_modulus_len()];
-        pair.sign(
+        pair.sign_digest(
             &signature::RSA_PSS_SHA256,
-            &SystemRandom::new(),
-            input,
+            &digest::digest(&digest::SHA256, input),
             &mut signature,
         )
         .unwrap();
@@ -142,10 +141,9 @@ async fn hmac_keyed_with_the_providers_rsa_public_key_is_refused() {
     // The same key pair, used as the provider would, verifies.
     let token = jws(&json!({"alg": "RS256", "kid": "rsa-1"}), &claims, |input| {
         let mut signature = vec![0; pair.public_modulus_len()];
-        pair.sign(
+        pair.sign_digest(
             &signature::RSA_PKCS1_SHA256,
-            &SystemRandom::new(),
-            input,
+            &digest::digest(&digest::SHA256, input),
             &mut signature,
         )
         .unwrap();
@@ -165,7 +163,7 @@ async fn an_es384_token_verifies() {
     })]);
     let claims = idp.id_claims(NONCE);
     let token = jws(&json!({"alg": "ES384", "kid": "p384"}), &claims, |input| {
-        pair.sign(&SystemRandom::new(), input)
+        pair.sign_digest(&digest::digest(&digest::SHA384, input))
             .unwrap()
             .as_ref()
             .to_vec()
@@ -173,7 +171,7 @@ async fn an_es384_token_verifies() {
     verify(&idp, &token).await.unwrap();
     // Labelled ES256, the same signature is not accepted.
     let relabelled = jws(&json!({"alg": "ES256", "kid": "p384"}), &claims, |input| {
-        pair.sign(&SystemRandom::new(), input)
+        pair.sign_digest(&digest::digest(&digest::SHA384, input))
             .unwrap()
             .as_ref()
             .to_vec()

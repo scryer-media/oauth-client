@@ -2,9 +2,9 @@
 
 mod support;
 
-use oauth_client::error::TokenClaim;
-use oauth_client::oidc::token::{IdTokenClaims, IdTokenExpectations};
-use oauth_client::{Endpoint, Error, Secret};
+use scryer_media_auth::error::TokenClaim;
+use scryer_media_auth::oidc::token::{IdTokenClaims, IdTokenExpectations};
+use scryer_media_auth::{Endpoint, Error, Secret};
 use serde_json::{Value, json};
 use support::*;
 

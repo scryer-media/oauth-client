@@ -4,9 +4,9 @@ mod support;
 
 use std::sync::Arc;
 
-use oauth_client::client::ClientAuthMethod;
-use oauth_client::oidc::OidcProvider;
-use oauth_client::{Endpoint, Error, TransportError};
+use scryer_media_auth::client::ClientAuthMethod;
+use scryer_media_auth::oidc::OidcProvider;
+use scryer_media_auth::{Endpoint, Error, TransportError};
 use serde_json::json;
 use support::*;
 
@@ -191,10 +191,10 @@ async fn a_request_without_an_answer_names_its_cause() {
 #[test]
 fn settings_are_validated() {
     let base = || {
-        let mut settings = oauth_client::oidc::ProviderSettings {
+        let mut settings = scryer_media_auth::oidc::ProviderSettings {
             issuer: "https://idp.example.test/app/".into(),
             client_id: CLIENT_ID.into(),
-            client_secret: oauth_client::Secret::new(CLIENT_SECRET),
+            client_secret: scryer_media_auth::Secret::new(CLIENT_SECRET),
             extra_scopes: vec!["offline_access".into()],
             groups_claim: Default::default(),
         };
@@ -202,7 +202,7 @@ fn settings_are_validated() {
         settings
     };
     OidcProvider::new(base()).unwrap();
-    let refuse = |edit: &dyn Fn(&mut oauth_client::oidc::ProviderSettings), error: Error| {
+    let refuse = |edit: &dyn Fn(&mut scryer_media_auth::oidc::ProviderSettings), error: Error| {
         let mut settings = base();
         edit(&mut settings);
         assert_eq!(OidcProvider::new(settings).unwrap_err(), error);
@@ -217,7 +217,7 @@ fn settings_are_validated() {
     );
     refuse(&|s| s.client_id = String::new(), Error::ClientIdInvalid);
     refuse(
-        &|s| s.client_secret = oauth_client::Secret::new(""),
+        &|s| s.client_secret = scryer_media_auth::Secret::new(""),
         Error::ClientSecretInvalid,
     );
     refuse(

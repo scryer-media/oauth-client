@@ -2,12 +2,12 @@
 
 mod support;
 
-use aws_lc_rs::rand::SystemRandom;
+use aws_lc_rs::digest;
 use aws_lc_rs::signature::KeyPair as _;
-use oauth_client::error::TokenClaim;
-use oauth_client::oidc::LogoutRequest;
-use oauth_client::oidc::token::{BackChannelLogout, IdTokenExpectations};
-use oauth_client::{Error, Secret};
+use scryer_media_auth::error::TokenClaim;
+use scryer_media_auth::oidc::LogoutRequest;
+use scryer_media_auth::oidc::token::{BackChannelLogout, IdTokenExpectations};
+use scryer_media_auth::{Error, Secret};
 use serde_json::{Value, json};
 use support::*;
 
@@ -292,10 +292,9 @@ async fn an_rsa_signed_token_is_verified() {
     );
     let sign = |input: &[u8]| {
         let mut signature = vec![0; pair.public_modulus_len()];
-        pair.sign(
+        pair.sign_digest(
             &aws_lc_rs::signature::RSA_PKCS1_SHA256,
-            &SystemRandom::new(),
-            input,
+            &digest::digest(&digest::SHA256, input),
             &mut signature,
         )
         .unwrap();

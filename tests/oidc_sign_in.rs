@@ -6,12 +6,12 @@ use std::collections::HashMap;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use oauth_client::oidc::claims::{GroupsClaim, GroupsClaimName, GroupsClaimProblem};
-use oauth_client::oidc::{
+use scryer_media_auth::oidc::claims::{GroupsClaim, GroupsClaimName, GroupsClaimProblem};
+use scryer_media_auth::oidc::{
     GroupsUse, IdentityNeeds, OidcProvider, PendingSignIn, ProfileUse, Prompt, SignIn,
     SignInOptions,
 };
-use oauth_client::{Endpoint, Error, HttpRequest, ProviderErrorCode, RequestBody};
+use scryer_media_auth::{Endpoint, Error, HttpRequest, ProviderErrorCode, RequestBody};
 use serde_json::{Value, json};
 use support::*;
 
@@ -84,7 +84,7 @@ async fn the_authorization_request_carries_pkce_state_nonce_and_scopes() {
     assert_eq!(query["code_challenge_method"], "S256");
     assert_eq!(
         query["code_challenge"],
-        oauth_client::pkce::s256_challenge(start.pending.code_verifier.expose())
+        scryer_media_auth::pkce::s256_challenge(start.pending.code_verifier.expose())
     );
     assert_eq!(query["prompt"], "login");
     assert_eq!(query["max_age"], "0");
@@ -451,7 +451,7 @@ async fn unusable_group_entries_are_skipped_and_an_oversized_list_is_reported() 
         }
     );
 
-    let too_many: Vec<String> = (0..=oauth_client::oidc::claims::MAX_GROUPS)
+    let too_many: Vec<String> = (0..=scryer_media_auth::oidc::claims::MAX_GROUPS)
         .map(|i| format!("g{i}"))
         .collect();
     let other = Idp::start();
@@ -464,7 +464,7 @@ async fn unusable_group_entries_are_skipped_and_an_oversized_list_is_reported() 
     assert_eq!(
         sign_in.identity.groups,
         GroupsClaim::TooMany {
-            count: oauth_client::oidc::claims::MAX_GROUPS + 1
+            count: scryer_media_auth::oidc::claims::MAX_GROUPS + 1
         }
     );
     assert_eq!(other.requests_to("/userinfo"), 0);
@@ -524,7 +524,7 @@ async fn oversized_token_and_userinfo_answers_are_refused() {
         sign_in_with(&idp, &key, |_| {}).await.unwrap_err(),
         Error::ResponseTooLarge {
             endpoint: Endpoint::UserInfo,
-            limit: oauth_client::oidc::provider::USERINFO_LIMIT
+            limit: scryer_media_auth::oidc::provider::USERINFO_LIMIT
         }
     );
 
@@ -544,7 +544,7 @@ async fn oversized_token_and_userinfo_answers_are_refused() {
             .unwrap_err(),
         Error::ResponseTooLarge {
             endpoint: Endpoint::Token,
-            limit: oauth_client::client::TOKEN_RESPONSE_LIMIT
+            limit: scryer_media_auth::client::TOKEN_RESPONSE_LIMIT
         }
     );
 }
@@ -731,10 +731,10 @@ async fn token_endpoint_errors_without_a_protocol_body_are_http_status_errors() 
 
 #[test]
 fn provider_debug_hides_the_client_secret() {
-    let settings = oauth_client::oidc::ProviderSettings {
+    let settings = scryer_media_auth::oidc::ProviderSettings {
         issuer: "https://idp.example.test/".into(),
         client_id: CLIENT_ID.into(),
-        client_secret: oauth_client::Secret::new(CLIENT_SECRET),
+        client_secret: scryer_media_auth::Secret::new(CLIENT_SECRET),
         extra_scopes: vec![],
         groups_claim: Default::default(),
     };

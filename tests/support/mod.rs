@@ -8,18 +8,18 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
-use aws_lc_rs::rand::SystemRandom;
+use aws_lc_rs::digest;
 use aws_lc_rs::signature::{self, EcdsaKeyPair, KeyPair};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use oauth_client::oidc::claims::GroupsClaimName;
-use oauth_client::oidc::metadata::ProviderMetadata;
-use oauth_client::oidc::token::{BackChannelLogout, IdTokenClaims, IdTokenExpectations};
-use oauth_client::oidc::{
+use scryer_media_auth::oidc::claims::GroupsClaimName;
+use scryer_media_auth::oidc::metadata::ProviderMetadata;
+use scryer_media_auth::oidc::token::{BackChannelLogout, IdTokenClaims, IdTokenExpectations};
+use scryer_media_auth::oidc::{
     GroupsUse, IdentityNeeds, LogoutRequest, OidcProvider, PendingSignIn, ProfileUse,
     ProviderSettings, SignIn, SignInOptions, SignInStart,
 };
-use oauth_client::{
+use scryer_media_auth::{
     Error, HttpRequest, HttpResponse, HttpTransport, RandomSource, RandomUnavailable, RequestBody,
     Secret, TransportError,
 };
@@ -96,7 +96,7 @@ impl EcKey {
 
     pub fn raw_sign(&self, input: &[u8]) -> Vec<u8> {
         self.pair
-            .sign(&SystemRandom::new(), input)
+            .sign_digest(&digest::digest(&digest::SHA256, input))
             .unwrap()
             .as_ref()
             .to_vec()
