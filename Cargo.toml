@@ -1,0 +1,37 @@
+[package]
+name = "scryer-media-auth"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+description = "OpenID Connect, OAuth 2, passkeys and one-time codes"
+
+[features]
+passkey = ["dep:ciborium", "dep:coset", "dep:passkey-types", "dep:uuid"]
+otp = []
+
+[dependencies]
+async-trait = "0.1"
+aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sys"] }
+base64 = "0.23"
+ciborium = { version = "0.2", optional = true }
+coset = { version = "0.4", optional = true }
+getrandom = "0.4"
+jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
+passkey-types = { version = "0.6", default-features = false, features = ["serialize_bytes_as_base64_string"], optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["sync"] }
+url = "2"
+uuid = { version = "1.29", features = ["v4", "serde"], optional = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
