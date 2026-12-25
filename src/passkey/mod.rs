@@ -6,6 +6,7 @@
 //! lives, and stores each `Passkey` after registration and after every sign-in.
 
 mod authentication;
+mod bounds;
 mod credential;
 mod encoding;
 pub mod error;
@@ -19,8 +20,11 @@ pub use authentication::{
     AuthenticatorAssertionResponseRaw, DiscoverableAuthentication, DiscoverableKey,
     PasskeyAuthentication, PublicKeyCredential,
 };
-pub use credential::{AuthenticationResult, Passkey};
-pub use encoding::Base64UrlSafeData;
+pub use credential::{
+    AuthenticationResult, MAX_STORED_PASSKEY_DEPTH, MAX_STORED_PASSKEY_LEN, Passkey,
+    StoredPasskeyError, StoredPasskeyFault, StoredPasskeyField,
+};
+pub use encoding::{Base64UrlSafeData, MAX_CLIENT_DATA_JSON_DEPTH, MAX_CLIENT_DATA_JSON_LEN};
 pub use error::{AttestationFormat, RelyingPartyProblem, WebauthnError, WebauthnResult};
 pub use options::{
     AuthenticationExtensionsClientInputs, CredentialCreationOptions, CredentialProtectionInput,

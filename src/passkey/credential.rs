@@ -113,35 +113,78 @@ impl<'de> Deserialize<'de> for Passkey {
     where
         D: Deserializer<'de>,
     {
+        // A stored passkey is either the current record or the older one,
+        // whose fields are read one by one, so the record is held as a value
+        // while the current shape is tried against it in place.
         let value = serde_json::Value::deserialize(deserializer)?;
-        if let Ok(wire) = serde_json::from_value::<PasskeyWire>(value.clone()) {
-            return Ok(Self {
-                version: wire.version,
-                cred_id: wire.cred_id.into(),
-                public_key_cose: wire.public_key_cose.into(),
-                user_handle: wire.user_handle.into(),
-                counter: wire.counter,
-                transports: wire.transports,
-                user_verified: wire.user_verified,
-                backup_eligible: wire.backup_eligible,
-                backup_state: wire.backup_state,
-            });
-        }
+        passkey_from_value(&value).map_err(serde::de::Error::custom)
+    }
+}
 
-        legacy_passkey_from_value(value).map_err(serde::de::Error::custom)
+fn passkey_from_value(value: &serde_json::Value) -> Result<Passkey, StoredPasskeyFault> {
+    if let Ok(wire) = PasskeyWire::deserialize(value) {
+        return Ok(Passkey {
+            version: wire.version,
+            cred_id: wire.cred_id.into(),
+            public_key_cose: wire.public_key_cose.into(),
+            user_handle: wire.user_handle.into(),
+            counter: wire.counter,
+            transports: wire.transports,
+            user_verified: wire.user_verified,
+            backup_eligible: wire.backup_eligible,
+            backup_state: wire.backup_state,
+        });
+    }
+    legacy_passkey_from_value(value)
+}
+
+/// The most bytes a stored passkey is read from, far above any real record.
+pub const MAX_STORED_PASSKEY_LEN: usize = 64 * 1024;
+/// The deepest a stored passkey may nest objects and arrays. The older form
+/// nests six deep.
+pub const MAX_STORED_PASSKEY_DEPTH: usize = 8;
+
+/// Why a stored passkey could not be read. It never carries the stored text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum StoredPasskeyError {
+    /// Longer than [`MAX_STORED_PASSKEY_LEN`] or nested deeper than
+    /// [`MAX_STORED_PASSKEY_DEPTH`].
+    #[error("stored passkey is past its size or nesting bound")]
+    OutOfBounds,
+    /// Not JSON.
+    #[error("stored passkey is not JSON at line {line}, column {column}")]
+    Malformed { line: usize, column: usize },
+    /// JSON, but neither the current nor the older serialized form.
+    #[error("stored passkey is unreadable: {0}")]
+    Unreadable(#[from] StoredPasskeyFault),
+}
+
+impl Passkey {
+    /// Reads a passkey from its stored JSON, current or older form, checking
+    /// the size and nesting bounds before anything is parsed.
+    pub fn from_stored_json(stored: &[u8]) -> Result<Self, StoredPasskeyError> {
+        if !super::bounds::within(stored, MAX_STORED_PASSKEY_LEN, MAX_STORED_PASSKEY_DEPTH) {
+            return Err(StoredPasskeyError::OutOfBounds);
+        }
+        let value: serde_json::Value =
+            serde_json::from_slice(stored).map_err(|error| StoredPasskeyError::Malformed {
+                line: error.line(),
+                column: error.column(),
+            })?;
+        Ok(passkey_from_value(&value)?)
     }
 }
 
 /// A byte field of the older serialized form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum LegacyField {
+pub enum StoredPasskeyField {
     CredentialId,
     X,
     Y,
 }
 
-impl LegacyField {
-    fn as_str(self) -> &'static str {
+impl StoredPasskeyField {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::CredentialId => "cred_id",
             Self::X => "x",
@@ -150,7 +193,7 @@ impl LegacyField {
     }
 }
 
-impl fmt::Display for LegacyField {
+impl fmt::Display for StoredPasskeyField {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
     }
@@ -158,7 +201,7 @@ impl fmt::Display for LegacyField {
 
 /// Why a value is neither the current nor the older serialized form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-enum LegacyPasskeyError {
+pub enum StoredPasskeyFault {
     #[error("missing legacy credential")]
     MissingCredential,
     #[error("missing legacy public key")]
@@ -176,47 +219,47 @@ enum LegacyPasskeyError {
     #[error("could not encode legacy public key")]
     PublicKeyEncoding,
     #[error("missing legacy field {0}")]
-    MissingField(LegacyField),
+    MissingField(StoredPasskeyField),
     #[error("invalid legacy byte field {0}")]
-    InvalidField(LegacyField),
+    InvalidField(StoredPasskeyField),
 }
 
-fn legacy_passkey_from_value(value: serde_json::Value) -> Result<Passkey, LegacyPasskeyError> {
+fn legacy_passkey_from_value(value: &serde_json::Value) -> Result<Passkey, StoredPasskeyFault> {
     let cred = value
         .get("cred")
-        .ok_or(LegacyPasskeyError::MissingCredential)?;
+        .ok_or(StoredPasskeyFault::MissingCredential)?;
     let credential = cred
         .get("cred")
-        .ok_or(LegacyPasskeyError::MissingPublicKey)?;
+        .ok_or(StoredPasskeyFault::MissingPublicKey)?;
     let algorithm = credential
         .get("type_")
         .and_then(serde_json::Value::as_str)
-        .ok_or(LegacyPasskeyError::MissingAlgorithm)?;
+        .ok_or(StoredPasskeyFault::MissingAlgorithm)?;
     if algorithm != "ES256" {
-        return Err(LegacyPasskeyError::UnsupportedAlgorithm);
+        return Err(StoredPasskeyFault::UnsupportedAlgorithm);
     }
     let key = credential
         .get("key")
         .and_then(|value| value.get("EC_EC2"))
-        .ok_or(LegacyPasskeyError::MissingKey)?;
+        .ok_or(StoredPasskeyFault::MissingKey)?;
     let curve = key
         .get("curve")
         .and_then(serde_json::Value::as_str)
-        .ok_or(LegacyPasskeyError::MissingCurve)?;
+        .ok_or(StoredPasskeyFault::MissingCurve)?;
     if curve != "SECP256R1" {
-        return Err(LegacyPasskeyError::UnsupportedCurve);
+        return Err(StoredPasskeyFault::UnsupportedCurve);
     }
-    let x = decode_json_base64_url_field(key, LegacyField::X)?;
-    let y = decode_json_base64_url_field(key, LegacyField::Y)?;
+    let x = decode_json_base64_url_field(key, StoredPasskeyField::X)?;
+    let y = decode_json_base64_url_field(key, StoredPasskeyField::Y)?;
     let public_key_cose = CoseKeyBuilder::new_ec2_pub_key(iana::EllipticCurve::P_256, x, y)
         .algorithm(iana::Algorithm::ES256)
         .build()
         .to_vec()
-        .map_err(|_| LegacyPasskeyError::PublicKeyEncoding)?;
+        .map_err(|_| StoredPasskeyFault::PublicKeyEncoding)?;
 
     Ok(Passkey {
         version: 1,
-        cred_id: decode_json_base64_url_field(cred, LegacyField::CredentialId)?,
+        cred_id: decode_json_base64_url_field(cred, StoredPasskeyField::CredentialId)?,
         public_key_cose,
         user_handle: Vec::new(),
         counter: cred
@@ -242,12 +285,12 @@ fn legacy_passkey_from_value(value: serde_json::Value) -> Result<Passkey, Legacy
 
 fn decode_json_base64_url_field(
     value: &serde_json::Value,
-    field: LegacyField,
-) -> Result<Vec<u8>, LegacyPasskeyError> {
+    field: StoredPasskeyField,
+) -> Result<Vec<u8>, StoredPasskeyFault> {
     let raw = value
         .get(field.as_str())
-        .ok_or(LegacyPasskeyError::MissingField(field))?;
-    serde_json::from_value::<Base64UrlSafeData>(raw.clone())
+        .ok_or(StoredPasskeyFault::MissingField(field))?;
+    Base64UrlSafeData::deserialize(raw)
         .map(Vec::from)
-        .map_err(|_| LegacyPasskeyError::InvalidField(field))
+        .map_err(|_| StoredPasskeyFault::InvalidField(field))
 }

@@ -791,3 +791,114 @@ fn attestation_formats_other_than_none_are_named() {
         );
     }
 }
+
+#[test]
+fn an_unreadable_stored_passkey_says_why_and_quotes_nothing() {
+    use super::{StoredPasskeyError, StoredPasskeyFault, StoredPasskeyField};
+    for (stored, fault) in [
+        (r#"{"other":1}"#, StoredPasskeyFault::MissingCredential),
+        (
+            r#"{"cred":{"cred":{"type_":"synthetic-secret"}}}"#,
+            StoredPasskeyFault::UnsupportedAlgorithm,
+        ),
+        (
+            r#"{"cred":{"cred":{"type_":"ES256","key":{"EC_EC2":{"curve":"SECP256R1","x":"synthetic secret!"}}}}}"#,
+            StoredPasskeyFault::InvalidField(StoredPasskeyField::X),
+        ),
+        (
+            r#"{"cred":{"cred":{"type_":"ES256","key":{"EC_EC2":{"curve":"SECP256R1","x":[1]}}}}}"#,
+            StoredPasskeyFault::MissingField(StoredPasskeyField::Y),
+        ),
+    ] {
+        let error = Passkey::from_stored_json(stored.as_bytes()).unwrap_err();
+        assert_eq!(error, StoredPasskeyError::Unreadable(fault), "{stored}");
+        assert!(!error.to_string().contains("synthetic"), "{stored}");
+    }
+    let error = Passkey::from_stored_json(br#"{"cred": synthetic-secret"#).unwrap_err();
+    assert_eq!(
+        error,
+        StoredPasskeyError::Malformed {
+            line: 1,
+            column: 10
+        }
+    );
+    assert!(!error.to_string().contains("synthetic-secret"));
+}
+
+#[test]
+fn a_stored_passkey_past_its_bounds_is_refused_before_it_is_parsed() {
+    use super::{MAX_STORED_PASSKEY_DEPTH, MAX_STORED_PASSKEY_LEN, StoredPasskeyError};
+    let long = format!(r#"{{"other":"{}"}}"#, "x".repeat(MAX_STORED_PASSKEY_LEN));
+    assert_eq!(
+        Passkey::from_stored_json(long.as_bytes()).unwrap_err(),
+        StoredPasskeyError::OutOfBounds
+    );
+    let deep = format!(
+        "{}1{}",
+        "[".repeat(MAX_STORED_PASSKEY_DEPTH + 1),
+        "]".repeat(MAX_STORED_PASSKEY_DEPTH + 1)
+    );
+    assert_eq!(
+        Passkey::from_stored_json(deep.as_bytes()).unwrap_err(),
+        StoredPasskeyError::OutOfBounds
+    );
+}
+
+#[test]
+fn a_stored_passkey_reads_the_same_bounded_as_through_serde() {
+    let stored = serde_json::to_vec(&serde_json::json!({
+        "cred": {
+            "cred_id": "Y3JlZA",
+            "cred": {
+                "type_": "ES256",
+                "key": {"EC_EC2": {"curve": "SECP256R1", "x": vec![0; 32], "y": vec![1; 32]}}
+            },
+            "counter": 3,
+            "user_verified": true
+        }
+    }))
+    .unwrap();
+    let bounded = Passkey::from_stored_json(&stored).unwrap();
+    let through_serde: Passkey = serde_json::from_slice(&stored).unwrap();
+    assert_eq!(
+        serde_json::to_string(&bounded).unwrap(),
+        serde_json::to_string(&through_serde).unwrap()
+    );
+    let current = serde_json::to_vec(&bounded).unwrap();
+    assert_eq!(
+        serde_json::to_vec(&Passkey::from_stored_json(&current).unwrap()).unwrap(),
+        current
+    );
+}
+
+#[test]
+fn client_data_past_its_bounds_is_refused() {
+    use super::{MAX_CLIENT_DATA_JSON_DEPTH, MAX_CLIENT_DATA_JSON_LEN};
+    let challenge = b"synthetic-challenge";
+    let client_data = |extra: &str| {
+        format!(
+            r#"{{"type":"webauthn.get","challenge":"{}","origin":"https://example.test","extra":{extra}}}"#,
+            URL_SAFE_NO_PAD.encode(challenge)
+        )
+    };
+    let check = |json: &str| {
+        validate_client_data_json(
+            json.as_bytes(),
+            "webauthn.get",
+            challenge,
+            "https://example.test",
+        )
+    };
+    let nested = |depth: usize| format!("{}1{}", "[".repeat(depth), "]".repeat(depth));
+    // The outer object is one level.
+    check(&client_data(&nested(MAX_CLIENT_DATA_JSON_DEPTH - 1))).unwrap();
+    assert_eq!(
+        check(&client_data(&nested(MAX_CLIENT_DATA_JSON_DEPTH))).unwrap_err(),
+        WebauthnError::InvalidClientData
+    );
+    let long = format!(r#""{}""#, "x".repeat(MAX_CLIENT_DATA_JSON_LEN));
+    assert_eq!(
+        check(&client_data(&long)).unwrap_err(),
+        WebauthnError::InvalidClientData
+    );
+}
