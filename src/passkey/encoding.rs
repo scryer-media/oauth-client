@@ -130,12 +130,25 @@ struct ClientData {
     cross_origin: Option<bool>,
 }
 
+/// The most bytes of `clientDataJSON` a ceremony reads, far above any real
+/// client data.
+pub const MAX_CLIENT_DATA_JSON_LEN: usize = 64 * 1024;
+/// The deepest `clientDataJSON` may nest objects and arrays.
+pub const MAX_CLIENT_DATA_JSON_DEPTH: usize = 8;
+
 pub(super) fn validate_client_data_json(
     client_data_json: &[u8],
     expected_type: &str,
     expected_challenge: &[u8],
     expected_origin: &str,
 ) -> WebauthnResult<()> {
+    if !super::bounds::within(
+        client_data_json,
+        MAX_CLIENT_DATA_JSON_LEN,
+        MAX_CLIENT_DATA_JSON_DEPTH,
+    ) {
+        return Err(WebauthnError::InvalidClientData);
+    }
     let client_data: ClientData =
         serde_json::from_slice(client_data_json).map_err(|_| WebauthnError::InvalidClientData)?;
     if client_data.ty != expected_type {
