@@ -902,3 +902,21 @@ fn client_data_past_its_bounds_is_refused() {
         WebauthnError::InvalidClientData
     );
 }
+
+#[test]
+fn client_data_that_is_not_utf8_is_refused_even_in_a_member_nothing_reads() {
+    let challenge = b"synthetic-challenge";
+    let mut json = format!(
+        r#"{{"type":"webauthn.get","challenge":"{}","origin":"https://example.test","extra":""#,
+        URL_SAFE_NO_PAD.encode(challenge)
+    )
+    .into_bytes();
+    let check = |json: &[u8]| {
+        validate_client_data_json(json, "webauthn.get", challenge, "https://example.test")
+    };
+    let mut valid = json.clone();
+    valid.extend_from_slice(b"\"}");
+    check(&valid).unwrap();
+    json.extend_from_slice(b"\xff\"}");
+    assert_eq!(check(&json).unwrap_err(), WebauthnError::InvalidClientData);
+}
