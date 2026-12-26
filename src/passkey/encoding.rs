@@ -149,8 +149,12 @@ pub(super) fn validate_client_data_json(
     ) {
         return Err(WebauthnError::InvalidClientData);
     }
+    // The parser skips members it does not read without checking their text,
+    // so the whole document is checked here.
+    let client_data_json =
+        std::str::from_utf8(client_data_json).map_err(|_| WebauthnError::InvalidClientData)?;
     let client_data: ClientData =
-        serde_json::from_slice(client_data_json).map_err(|_| WebauthnError::InvalidClientData)?;
+        serde_json::from_str(client_data_json).map_err(|_| WebauthnError::InvalidClientData)?;
     if client_data.ty != expected_type {
         return Err(WebauthnError::InvalidClientData);
     }
